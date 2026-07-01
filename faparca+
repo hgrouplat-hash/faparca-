@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Comercial Faparca+</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Tailwind, Chart.js, PapaParse, Lucide Icons -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Tailwind configuration for custom brand colors -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        mustard: {
+                            50: '#fefce8',
+                            100: '#fef9c3',
+                            200: '#fef08a',
+                            500: '#eab308',
+                            600: '#ca8a04',
+                            700: '#a16207',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        /* Hide scrollbars but keep functionality */
+        .scrollbar-none::-webkit-scrollbar { display: none; }
+        .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-[#fcfdfe] text-slate-800 antialiased min-h-screen">
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Header Section -->
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-5 mb-6 gap-4">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <span class="p-2 bg-mustard-600 rounded-xl text-white shadow-md shadow-mustard-600/10">
+                        <i data-lucide="trending-up" class="w-6 h-6"></i>
+                    </span>
+                    <div>
+                        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                            Consola Comercial Faparca+
+                        </h1>
+                        <p class="text-slate-500 text-xs mt-0.5" id="header-period">Gestión y Desempeño • Cargando Periodo...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Real-time Synchronization Header -->
+            <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                <div class="flex items-center gap-2 bg-white px-3.5 py-1.5 rounded-xl shadow-sm border border-slate-100">
+                    <span class="relative flex h-2 w-2">
+                        <span id="ping-indicator" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-mustard-500 opacity-75"></span>
+                        <span id="status-dot" class="relative inline-flex rounded-full h-2 w-2 bg-mustard-600"></span>
+                    </span>
+                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono" id="sync-status">Conectando...</span>
+                </div>
+
+                <div id="countdown-badge" class="hidden text-xs font-semibold text-slate-500 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-100 font-mono">
+                    Siguiente: <span id="countdown-timer" class="text-mustard-600 font-bold">15s</span>
+                </div>
+
+                <select id="sync-interval-select" class="text-xs font-bold bg-white border border-slate-200 px-3 py-1.5 rounded-xl text-slate-700 cursor-pointer focus:ring-2 focus:ring-mustard-500/10 focus:border-mustard-500 outline-none">
+                    <option value="0">Recarga Manual</option>
+                    <option value="15" selected>Cada 15 seg</option>
+                    <option value="30">Cada 30 seg</option>
+                    <option value="60">Cada 1 min</option>
+                </select>
+
+                <button id="manual-sync-btn" onclick="fetchAndReload()" class="flex items-center gap-1 px-4 py-1.5 text-xs font-bold rounded-xl border border-mustard-600 bg-mustard-600 hover:bg-mustard-700 text-white transition-all shadow-sm cursor-pointer">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="sync-icon"></i>
+                    Sincronizar
+                </button>
+            </div>
+        </header>
+
+        <!-- Loader / Parsing State -->
+        <div id="loading" class="flex flex-col items-center justify-center py-32 bg-white rounded-3xl border border-slate-100 shadow-sm">
+            <div class="relative flex h-10 w-10 mb-4">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-mustard-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-10 w-10 bg-mustard-600 flex items-center justify-center text-white font-bold text-sm">FP</span>
+            </div>
+            <p class="text-slate-700 text-sm font-semibold">Procesando planilla comercial...</p>
+            <p class="text-slate-400 text-xs mt-1 font-mono">Compilando tableros e indicadores dinámicos...</p>
+        </div>
+
+        <!-- Connection Notice Badges (CORS / Local Fallback Info) -->
+        <div id="fallback-banner" class="hidden bg-amber-50 border border-amber-200 text-amber-900 px-5 py-3 rounded-2xl mb-6 shadow-xs flex items-center gap-3">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-500 shrink-0"></i>
+            <div class="text-xs">
+                <span class="font-bold">Modo Offline Activo:</span> Google Sheets está respondiendo con bloqueo de CORS o se encuentra inaccesible. Se ha activado la base de datos comercial local precargada de <span class="font-bold">Junio 2026</span>. Todo el panel sigue siendo plenamente interactivo.
+            </div>
+        </div>
+
+        <!-- Sheet Config Accordion (Collapsible) -->
+        <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 mb-6">
+            <button onclick="toggleConfig()" class="flex items-center justify-between w-full text-slate-700 hover:text-slate-900 transition-colors">
+                <span class="text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+                    <i data-lucide="settings" class="w-4 h-4 text-slate-400"></i>
+                    Configuración de Origen de Datos (Google Sheets)
+                </span>
+                <i data-lucide="chevron-down" id="config-chevron" class="w-4 h-4 transition-transform duration-200"></i>
+            </button>
+            <div id="config-panel" class="hidden mt-4 pt-4 border-t border-slate-50 space-y-3">
+                <p class="text-xs text-slate-500">
+                    Puedes enlazar tu propia hoja de cálculo de Google. Asegúrate de publicar la pestaña de resultados en formato <span class="font-semibold text-slate-800">CSV</span> y pegar el enlace generado a continuación.
+                </p>
+                <div class="flex gap-2">
+                    <input id="sheet-url-input" type="text" placeholder="URL de publicación en formato CSV..." class="flex-grow text-xs px-4 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-mustard-600 bg-slate-50 text-slate-700 font-mono" />
+                    <button onclick="saveAndReloadUrl()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all">Guardar Enlace</button>
+                    <button onclick="resetDefaultUrl()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all">Por Defecto</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Content Grid (Initially Hidden) -->
+        <div id="dashboard-content" class="hidden space-y-6">
+            
+            <!-- Geographical Region Selector Filters -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="map-pin" class="w-4 h-4 text-mustard-600"></i>
+                            Filtro de Desempeño Geográfico
+                        </h3>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Analiza los resultados filtrando el panel completo según su alcance y distribuidor</p>
+                    </div>
+                    <div id="active-region-badge" class="text-[11px] font-bold text-mustard-700 bg-mustard-50 border border-mustard-200 px-3 py-1.5 rounded-full">
+                        Alcance Seleccionado: <span id="active-region-label" class="font-extrabold">Todas</span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5" id="region-filter-buttons">
+                    <!-- Dynamic region filter buttons injected here -->
+                </div>
+            </div>
+
+            <!-- 5 KPI Cards Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                
+                <!-- Total USD -->
+                <div class="bg-emerald-50 border border-emerald-100/70 p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden">
+                    <div class="absolute -right-3 -bottom-3 text-slate-900/5 rotate-12 scale-150"><i data-lucide="dollar-sign" class="w-12 h-12 text-emerald-600"></i></div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Ventas Totales</span>
+                        <span class="p-1.5 rounded-lg bg-emerald-100/80 text-emerald-600"><i data-lucide="dollar-sign" class="w-4 h-4"></i></span>
+                    </div>
+                    <div>
+                        <h4 class="text-xl sm:text-2xl font-black text-slate-800 tracking-tight leading-none mb-1 break-all" id="kpi-total-usd">$0.00</h4>
+                        <p class="text-[11px] font-medium text-slate-400 flex items-center gap-1 mt-1.5">
+                            <i data-lucide="trending-up" class="w-3 h-3 text-slate-400"></i>
+                            <span id="kpi-total-usd-sub">0 sacos vendidos</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Despacho Sacos -->
+                <div class="bg-blue-50 border border-blue-100/70 p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden">
+                    <div class="absolute -right-3 -bottom-3 text-slate-900/5 rotate-12 scale-150"><i data-lucide="package" class="w-12 h-12 text-blue-600"></i></div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Volumen Despacho</span>
+                        <span class="p-1.5 rounded-lg bg-blue-100/80 text-blue-600"><i data-lucide="package" class="w-4 h-4"></i></span>
+                    </div>
+                    <div>
+                        <h4 class="text-xl sm:text-2xl font-black text-slate-800 tracking-tight leading-none mb-1 break-all" id="kpi-total-sacos">0 Sacos</h4>
+                        <p class="text-[11px] font-medium text-slate-400 flex items-center gap-1 mt-1.5">
+                            <i data-lucide="trending-up" class="w-3 h-3 text-slate-400"></i>
+                            Promedio bultos distribuidos
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Clientes Activos -->
+                <div class="bg-mustard-50 border border-mustard-200/50 p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden">
+                    <div class="absolute -right-3 -bottom-3 text-slate-900/5 rotate-12 scale-150"><i data-lucide="users" class="w-12 h-12 text-mustard-600"></i></div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Cartera de Clientes</span>
+                        <span class="p-1.5 rounded-lg bg-mustard-100 text-mustard-600"><i data-lucide="users" class="w-4 h-4"></i></span>
+                    </div>
+                    <div>
+                        <h4 class="text-xl sm:text-2xl font-black text-slate-800 tracking-tight leading-none mb-1 break-all" id="kpi-active-clients">0 Activos</h4>
+                        <p class="text-[11px] font-medium text-slate-400 flex items-center gap-1 mt-1.5">
+                            <i data-lucide="trending-up" class="w-3 h-3 text-slate-400"></i>
+                            <span id="kpi-active-clients-sub">Ticket Ceres: -</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Producto Lider -->
+                <div class="bg-purple-50 border border-purple-100/70 p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden">
+                    <div class="absolute -right-3 -bottom-3 text-slate-900/5 rotate-12 scale-150"><i data-lucide="shopping-bag" class="w-12 h-12 text-purple-600"></i></div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Producto Líder</span>
+                        <span class="p-1.5 rounded-lg bg-purple-100/80 text-purple-600"><i data-lucide="shopping-bag" class="w-4 h-4"></i></span>
+                    </div>
+                    <div>
+                        <h4 class="text-base sm:text-lg font-black text-slate-800 tracking-tight leading-none mb-1 truncate" id="kpi-top-product">-</h4>
+                        <p class="text-[11px] font-medium text-slate-400 flex items-center gap-1 mt-1.5">
+                            <i data-lucide="trending-up" class="w-3 h-3 text-slate-400"></i>
+                            <span id="kpi-top-product-sub">Ventas: -</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Asesor Comercial Top -->
+                <div class="bg-amber-50 border border-amber-100/70 p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden">
+                    <div class="absolute -right-3 -bottom-3 text-slate-900/5 rotate-12 scale-150"><i data-lucide="award" class="w-12 h-12 text-amber-600"></i></div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Asesor Comercial Top</span>
+                        <span class="p-1.5 rounded-lg bg-amber-100/80 text-amber-600"><i data-lucide="award" class="w-4 h-4"></i></span>
+                    </div>
+                    <div>
+                        <h4 class="text-base sm:text-lg font-black text-slate-800 tracking-tight leading-none mb-1 truncate" id="kpi-top-advisor">-</h4>
+                        <p class="text-[11px] font-medium text-slate-400 flex items-center gap-1 mt-1.5">
+                            <i data-lucide="trending-up" class="w-3 h-3 text-slate-400"></i>
+                            <span id="kpi-top-advisor-sub">Facturado: -</span>
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Charts Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                <!-- Main Sales Bar Chart Card -->
+                <div class="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                                    <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-500"></i>
+                                    Análisis Comercial de Desempeño
+                                </h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Analiza el rendimiento global, cruzando productos, asesores y distribuidores</p>
+                            </div>
+                            
+                            <!-- Unit Toggle Switch -->
+                            <div class="flex bg-slate-100 p-0.5 rounded-xl self-start sm:self-center">
+                                <button onclick="setChartUnit('usd')" id="chart-btn-usd" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white text-slate-900 shadow-xs">
+                                    Ingresos (USD)
+                                </button>
+                                <button onclick="setChartUnit('sacos')" id="chart-btn-sacos" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-500 hover:text-slate-900">
+                                    Volumen (Sacos)
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Main Chart Tab list -->
+                        <div class="flex border-b border-slate-100 mb-6 gap-6 overflow-x-auto scrollbar-none">
+                            <button onclick="setChartType('advisor')" id="chart-tab-advisor" class="pb-3.5 text-xs font-bold relative cursor-pointer text-mustard-600">
+                                Ventas por Asesor Comercial
+                                <span class="absolute bottom-0 left-0 right-0 h-[2px] bg-mustard-600 rounded-full" id="chart-indicator-advisor"></span>
+                            </button>
+                            <button onclick="setChartType('distributor')" id="chart-tab-distributor" class="pb-3.5 text-xs font-bold relative cursor-pointer text-slate-400 hover:text-slate-600">
+                                Ventas por Distribuidor
+                                <span class="absolute bottom-0 left-0 right-0 h-[2px] bg-transparent rounded-full" id="chart-indicator-distributor"></span>
+                            </button>
+                            <button onclick="setChartType('products')" id="chart-tab-products" class="pb-3.5 text-xs font-bold relative cursor-pointer text-slate-400 hover:text-slate-600">
+                                Portafolio de Productos
+                                <span class="absolute bottom-0 left-0 right-0 h-[2px] bg-transparent rounded-full" id="chart-indicator-products"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Canvas Stage -->
+                    <div class="h-[280px] w-full relative flex items-center justify-center">
+                        <canvas id="mainCommercialChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Doughnut Share Card -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="pie-chart" class="w-4 h-4 text-pink-500"></i>
+                            Estructura de Portafolio
+                        </h3>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Porcentaje de contribución del producto al total general del alcance</p>
+                    </div>
+
+                    <div class="h-[200px] w-full relative flex items-center justify-center my-4">
+                        <canvas id="doughnutShareChart"></canvas>
+                        <!-- Centered total readout -->
+                        <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none mt-2">
+                            <span class="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest" id="doughnut-center-unit">Total USD</span>
+                            <span class="text-sm font-black text-slate-800 font-mono mt-0.5" id="doughnut-center-value">$0</span>
+                        </div>
+                    </div>
+
+                    <!-- Compact Doughnut Legend -->
+                    <div class="space-y-1.5" id="doughnut-legend-container">
+                        <!-- Dynamic legends injected here -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Report Tables Component -->
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 overflow-hidden">
+                
+                <!-- Table Header Controls -->
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-mustard-600"></i>
+                            Planilla de Reportes Comerciales
+                        </h3>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Consulta, busca, ordena y descarga las planillas de resultados por pestaña</p>
+                    </div>
+
+                    <!-- Search and Export Buttons -->
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                        <div class="relative flex-grow sm:flex-grow-0">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input
+                                id="table-search-input"
+                                type="text"
+                                placeholder="Buscar registro..."
+                                oninput="handleTableSearch(this.value)"
+                                class="pl-10 pr-4 py-2 w-full sm:w-60 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mustard-500/15 focus:border-mustard-600 text-slate-700"
+                            />
+                        </div>
+
+                        <button onclick="exportTableToCsv()" class="flex items-center justify-center gap-1.5 px-4 py-2 bg-mustard-50 hover:bg-mustard-100 border border-mustard-200/50 text-mustard-700 text-xs font-bold rounded-xl transition-all cursor-pointer">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            Exportar CSV
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Table Sub Tabs -->
+                <div class="flex border-b border-slate-100 mb-5 gap-2 overflow-x-auto scrollbar-none">
+                    <button onclick="setTableTab('products')" id="table-tab-products" class="flex items-center gap-1.5 px-4 pb-3 text-xs font-bold border-b-2 transition-all shrink-0 cursor-pointer border-mustard-600 text-mustard-600">
+                        <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                        Ventas de Productos
+                    </button>
+                    <button onclick="setTableTab('advisors')" id="table-tab-advisors" class="flex items-center gap-1.5 px-4 pb-3 text-xs font-bold border-b-2 transition-all shrink-0 cursor-pointer border-transparent text-slate-400 hover:text-slate-600">
+                        <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                        Asesores (USD)
+                    </button>
+                    <button onclick="setTableTab('distributors')" id="table-tab-distributors" class="flex items-center gap-1.5 px-4 pb-3 text-xs font-bold border-b-2 transition-all shrink-0 cursor-pointer border-transparent text-slate-400 hover:text-slate-600">
+                        <i data-lucide="truck" class="w-3.5 h-3.5"></i>
+                        Distribuidores (USD)
+                    </button>
+                    <button onclick="setTableTab('clients')" id="table-tab-clients" class="flex items-center gap-1.5 px-4 pb-3 text-xs font-bold border-b-2 transition-all shrink-0 cursor-pointer border-transparent text-slate-400 hover:text-slate-600">
+                        <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
+                        Clientes y Ticket Promedio
+                    </button>
+                    <button onclick="setTableTab('prices')" id="table-tab-prices" class="flex items-center gap-1.5 px-4 pb-3 text-xs font-bold border-b-2 transition-all shrink-0 cursor-pointer border-transparent text-slate-400 hover:text-slate-600">
+                        <i data-lucide="dollar-sign" class="w-3.5 h-3.5"></i>
+                        Precios Promedio
+                    </button>
+                </div>
+
+                <!-- Table Container -->
+                <div class="overflow-x-auto border border-slate-100 rounded-xl bg-white shadow-3xs">
+                    <table class="min-w-full divide-y divide-slate-100 text-xs text-left" id="report-table">
+                        <thead class="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider" id="report-table-thead">
+                            <!-- Dynamic headers injected here -->
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700" id="report-table-tbody">
+                            <!-- Dynamic records injected here -->
+                        </tbody>
+                        <tfoot class="bg-slate-100/60 font-bold text-slate-900 border-t border-slate-200" id="report-table-tfoot">
+                            <!-- Dynamic totals row injected here -->
+                        </tfoot>
+                    </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div class="flex items-center justify-between pt-4" id="table-pagination-container">
+                    <span class="text-[11px] text-slate-400 font-medium" id="table-records-summary">Mostrando de 0 a 0 de 0 registros</span>
+                    <div class="flex items-center gap-1">
+                        <button onclick="prevTablePage()" id="btn-table-prev" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-bold transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer">
+                            Anterior
+                        </button>
+                        <div class="flex items-center gap-1" id="table-page-indicators">
+                            <!-- Dynamic page bubble numbers injected here -->
+                        </div>
+                        <button onclick="nextTablePage()" id="btn-table-next" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-bold transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer">
+                            Siguiente
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Script Block -->
+    <script>
+        // Default Google Sheet Published CSV URL
+        const DEFAULT_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRjvkSfqEqCiYVo-Yhy9CPiuGhSSYS_bAf6sStd2ocPEIczub0EGgCH9cLtNdn9m2Jnb-KH5xomoNr6/pub?output=csv';
+        let currentCsvUrl = localStorage.getItem('faparca_sheet_url') || DEFAULT_CSV_URL;
+
+        // Embedding compact high-fidelity backup CSV to handle CORS blocks & offline gracefully
+        const FALLBACK_CSV = `,Resumen de Resultados de la Gerencia Comercial,,,,,
+,Periodo: Junio 2026,,,,,
+,,,,,,
+,Producto,Cantidad,Total USD,,,
+,Afrecho Consumo Animal,"159,465.54","$48,200.66",7.12%,,
+,Desperdicio Molino Consumo Animal,"1,240.00",$272.80,0.04%,,
+,Harina de Trigo Enriq Panfic. Ceres 45Kg,"9,198.00","$330,013.26",48.73%,,
+,Harina de Trigo Enriq Panfic. Doma 45Kg,"1,813.00","$63,832.16",9.43%,,
+,"Harina de Trigo Panadera saco de 22,5 Kg",415.00,"$7,665.07",1.13%,,
+,Semola de Trigo Granel,"60,435.00","$66,892.88",9.88%,,
+,Servicio de Molienda de Trigo,,"$159,190.76",23.51%,,
+,Tornillo Gluten Free Gisela 250Grs,43.00,"$1,113.20",0.16%,,
+,Total General,"232,609.54","$677,180.79",100.00%,,
+,,,,,,
+,Asesor,Harina de Trigo Enriq Panfic. Ceres 45Kg,Harina de Trigo Enriq Panfic. Doma 45Kg,"Harina de Trigo Panadera saco de 22,5 Kg",Tornillo Gluten Free Gisela 250Grs,Total
+,D Becerra,"$66,260.49","$1,399.95","$1,115.18",$0.00,"$68,775.62"
+,E. Piana,"$26,740.94","$11,550.54","$3,235.72",$569.18,"$42,096.38"
+,P Escalona,"$53,623.14","$14,097.12","$2,205.97",$544.02,"$70,470.25"
+,S Gomez,"$52,687.92","$12,159.32","$1,108.20",$0.00,"$65,955.44"
+,,,,,,
+,Distribuidor,Harina de Trigo Enriq Panfic. Ceres 45Kg,Harina de Trigo Enriq Panfic. Doma 45Kg,"Harina de Trigo Panadera saco de 22,5 Kg",Tornillo Gluten Free Gisela 250Grs,Total
+,Dist. Capital,"$56,171.57","$15,306.54",$0.00,$0.00,"$71,478.11"
+,Dist. Miranda,"$43,572.02","$4,310.22",$0.00,$0.00,"$47,882.24"
+,Dist. Monagas,"$21,078.17","$2,830.47",$0.00,$0.00,"$23,908.64"
+,Dist. Yaracuy,"$11,982.30",$0.00,$0.00,$0.00,"$11,982.30"
+,,,,,,
+,Precio Promedio por Producto,,,,,
+,Asesor,Harina de Trigo Enriq Panfic. Ceres 45Kg,Harina de Trigo Enriq Panfic. Doma 45Kg,"Harina de Trigo Panadera saco de 22,5 Kg",Tornillo Gluten Free Gisela 250Grs,
+,D Becerra,$36.71,$35.90,$18.59,,
+,E. Piana,$36.53,$35.54,$18.49,$25.87,
+,P Escalona,$36.78,$33.97,$18.38,$25.91,
+,S Gomez,$36.59,$34.25,$18.47,,
+,,,,,,
+,Ventas por Asesor  (Sacos),,,,,
+,Asesor,Harina de Trigo Enriq Panfic. Ceres 45Kg,Harina de Trigo Enriq Panfic. Doma 45Kg,"Harina de Trigo Panadera saco de 22,5 Kg",Tornillo Gluten Free Gisela 250Grs,Total
+,D Becerra,"1,805",39,60,0,"1,904"
+,E. Piana,732,325,175,22,"1,254"
+,P Escalona,"1,458",415,120,21,"2,014"
+,S Gomez,"1,440",355,60,0,"1,855"
+,,,,,TOTAL,"7,027.00"
+,Ventas por Clientes Claves,,,,,
+,Distribuidor,Harina de Trigo Enriq Panfic. Ceres 45Kg,Harina de Trigo Enriq Panfic. Doma 45Kg,"Harina de Trigo Panadera saco de 22,5 Kg",Tornillo Gluten Free Gisela 250Grs,Total
+,Dist. Capital,"1,547",433,0,0,"1,980"
+,Dist. Miranda,"1,200",122,0,0,"1,322"
+,Dist. Monagas,580,80,0,0,660
+,Dist. Yaracuy,330,0,0,0,330
+,,,,,TOTAL,"4,292.00"
+,Resumen de Clientes Activos y Ticket Promedio,,,,,
+,Asesor,Clientes Activos,Ticket Promedio CERES (Sacos),Ticket Promedio DOMA (Sacos),,
+,D Becerra,30,41.98,6.50,,
+,E. Piana,34,29.28,46.43,,
+,P Escalona,23,54.00,46.11,,
+,S Gomez,19,75.79,59.17,,`;
+
+        // Brand Color Definitions for products
+        const PRODUCT_COLORS = {
+            ceres: "#ca8a04",
+            doma: "#a16207",
+            panadera: "#e2b322",
+            tornillo: "#854d0e",
+            wheat: "#f59e0b",
+            grain: "#cca01d",
+            other: "#713f12",
+            default: "#94a3b8"
+        };
+
+        function getProductColor(name) {
+            const norm = name.toLowerCase();
+            if (norm.includes("ceres")) return PRODUCT_COLORS.ceres;
+            if (norm.includes("doma")) return PRODUCT_COLORS.doma;
+            if (norm.includes("panadera")) return PRODUCT_COLORS.panadera;
+            if (norm.includes("tornillo")) return PRODUCT_COLORS.tornillo;
+            if (norm.includes("afrecho")) return PRODUCT_COLORS.wheat;
+            if (norm.includes("semola")) return PRODUCT_COLORS.grain;
+            if (norm.includes("molienda")) return PRODUCT_COLORS.other;
+            return PRODUCT_COLORS.default;
+        }
+
+        // Global Reactive App State
+        let db = null; // Stored parsed data
+        let selectedRegion = "Todas";
+        let selectedUnit = "usd"; // "usd" | "sacos"
+        let selectedChartType = "advisor"; // "advisor" | "distributor" | "products"
+        
+        let tableActiveTab = "products";
+        let tableSearchQuery = "";
+        let tableSortCol = null;
+        let tableSortDesc = false;
+        let tableCurrentPage = 1;
+        const tablePageSize = 8;
+
+        let mainChartInstance = null;
+        let doughnutChartInstance = null;
+
+        let autoSyncTimerId = null;
+        let secondsRemaining = 15;
+        let selectedInterval = 15;
+
+        // Decimal/Currency Formatters es-VE format
+        function formatUSD(value) {
+            return new Intl.NumberFormat("es-VE", { style: "currency", currency: "USD", minimumFractionDigits: 2 }).format(value);
+        }
+        function formatNumber(value) {
+            return new Intl.NumberFormat("es-VE", { maximumFractionDigits: 0 }).format(value);
+        }
+
+        // Clean currency strings
+        function parseCleanNumber(val) {
+            if (val === undefined || val === null) return 0;
+            if (typeof val === "number") return val;
+            const str = String(val).trim();
+            if (!str || str === "-" || str === "$0.00" || str === "0") return 0;
+            const isPercent = str.endsWith("%");
+            const cleanStr = str.replace(/[$,%\s]/g, "").replace(/,/g, "");
+            const num = parseFloat(cleanStr);
+            if (isNaN(num)) return 0;
+            return isPercent ? num / 100 : num;
+        }
+
+        function mapDistributorToRegion(distributor) {
+            const name = distributor.toLowerCase();
+            if (name.includes("capital")) return "Región Capital";
+            if (name.includes("miranda")) return "Región Central";
+            if (name.includes("monagas")) return "Región Oriente";
+            if (name.includes("yaracuy")) return "Región Occidente";
+            return "Otras Regiones";
+        }
+
+        // CSV parsing and extraction engine
+        function parseSalesCsv(csvText) {
+            const parsed = Papa.parse(csvText, { skipEmptyLines: false });
+            const rows = parsed.data;
+
+            let periodo = "Junio 2026";
+            for (const row of rows) {
+                if (!row) continue;
+                const rStr = row.join(" ");
+                if (rStr.includes("Periodo:")) {
+                    const match = rStr.match(/Periodo:\s*([A-Za-z0-9\s]+)/i);
+                    if (match && match[1]) { periodo = match[1].trim(); break; }
+                }
+            }
+
+            const productos = [];
+            const ventasAsesorUsd = [];
+            const ventasDistribuidorUsd = [];
+            const precioPromedioProducto = [];
+            const ventasAsesorSacos = [];
+            const ventasDistribuidorSacos = [];
+            const clientesTicket = [];
+
+            const findTextRow = (t) => rows.findIndex(row => row && row.some(c => c && String(c).toLowerCase().includes(t.toLowerCase())));
+
+            // 1. Products sales
+            const pHeadIdx = rows.findIndex(row => row && row.some(c => c === "Producto") && row.some(c => c === "Total USD"));
+            if (pHeadIdx !== -1) {
+                let idx = pHeadIdx + 1;
+                while (idx < rows.length) {
+                    const row = rows[idx];
+                    if (!row || row.join("").trim() === "" || row.some(c => c && c.toString().toLowerCase().includes("total general"))) break;
+                    const pName = row[1]?.trim();
+                    const qty = parseCleanNumber(row[2]);
+                    const usd = parseCleanNumber(row[3]);
+                    const pct = parseCleanNumber(row[4]);
+                    if (pName) productos.push({ producto: pName, cantidad: qty, totalUsd: usd, porcentaje: pct });
+                    idx++;
+                }
+            }
+
+            // 2. Advisors (USD)
+            const advHeadIdx = rows.findIndex((row, rIdx) => 
+                row && row.some(c => c === "Asesor") && row.some(c => c && c.includes("Ceres")) &&
+                rIdx < (findTextRow("Precio Promedio") === -1 ? 999 : findTextRow("Precio Promedio"))
+            );
+            if (advHeadIdx !== -1) {
+                let idx = advHeadIdx + 1;
+                while (idx < rows.length) {
+                    const row = rows[idx];
+                    if (!row || row.join("").trim() === "" || row.some(c => c && c.toString().toLowerCase().includes("total"))) break;
+                    ventasAsesorUsd.push({
+                        asesor: row[1]?.trim(),
+                        ceres: parseCleanNumber(row[2]),
+                        doma: parseCleanNumber(row[3]),
+                        panadera: parseCleanNumber(row[4]),
+                        tornillo: parseCleanNumber(row[5]),
+                        total: parseCleanNumber(row[6])
+                    });
+                    idx++;
+                }
+            }
+
+            // 3. Distributors (USD)
+            const distHeadIdx = rows.findIndex(row => row && row.some(c => c === "Distribuidor") && row.some(c => c && c.includes("Ceres")));
+            if (distHeadIdx !== -1) {
+                let idx = distHeadIdx + 1;
+                while (idx < rows.length) {
+                    const row = rows[idx];
+                    if (!row || row.join("").trim() === "" || row.some(c => c && c.toString().toLowerCase().includes("total"))) break;
+                    const name = row[1]?.trim();
+                    ventasDistribuidorUsd.push({
+                        distribuidor: name,
+                        region: mapDistributorToRegion(name),
+                        ceres: parseCleanNumber(row[2]),
+                        doma: parseCleanNumber(row[3]),
+                        panadera: parseCleanNumber(row[4]),
+                        tornillo: parseCleanNumber(row[5]),
+                        total: parseCleanNumber(row[6])
+                    });
+                    idx++;
+                }
+            }
+
+            // 4. Prices
+            const priceTitleIdx = findTextRow("Precio Promedio por Producto");
+            if (priceTitleIdx !== -1) {
+                let idx = priceTitleIdx + 2;
+                while (idx < rows.length) {
+                    const row = rows[idx];
+                    if (!row || row.join("").trim() === "" || row.some(c => c && c.toString().toLowerCase().includes("total"))) break;
+                    precioPromedioProducto.push({
+                        asesor: row[1]?.trim(),
+                        ceres: parseCleanNumber(row[2]),
+                        doma: parseCleanNumber(row[3]),
+                        panadera: parseCleanNumber(row[4]),
+                        tornillo: parseCleanNumber(row[5])
+                    });
+                    idx++;
+                }
+            }
+
+            // 5. Advisors bags (Sacos)
+            const advBagsTitleIdx = findTextRow("Ventas por Asesor  (Sacos)");
+            if (advBagsTitleIdx !== -1) {
+                let idx = advBagsTitleIdx + 2;
+                while (idx < rows.length) {
+                    const row = rows[idx];
+                    if (!row || row.join("").trim() === "" || row.some(c => c && c.toString().toUpperCase() === "TOTAL")) break;
+                    ventasAsesorSacos.push({
+                        asesor: row[1]?.trim(),
+                        ceres: parseCleanNumber(row[2]),
+                        doma: parseCleanNumber(row[3]),
+                        panadera: parseCleanNumber(row[4]),
+                        tornillo: parseCleanNumber(row[5]),
+                        total: parseCleanNumber(row[6])
+                    });
+                    idx++;
+                }
+            }
+
+            // 6. Distributors bags (Sacos)
+            const distBagsTitleIdx = findTextRow("Ventas por Clientes Claves");
+            if (distBagsTitleIdx !== -1) {
+                let idx = distBagsTitleIdx + 2;
+                while (idx < rows.length) {
+                    const row = rows[idx];
+                    if (!row || row.join("").trim() === "" || row.some(c => c && c.toString().toUpperCase() === "TOTAL")) break;
+                    const name = row[1]?.trim();
+                    ventasDistribuidorSacos.push({
+                        distribuidor: name,
+                        region: mapDistributorToRegion(name),
+                        ceres: parseCleanNumber(row[2]),
+                        doma: parseCleanNumber(row[3]),
+                        panadera: parseCleanNumber(row[4]),
+                        tornillo: parseCleanNumber(row[5]),
+                        total: parseCleanNumber(row[6])
+                    });
+                    idx++;
+                }
+            }
+
+            // 7. Clients
+            const clientsTitleIdx = findTextRow("Resumen de Clientes Activos y Ticket Promedio");
+            if (clientsTitleIdx !== -1) {
+                let idx = clientsTitleIdx + 2;
+                while (idx < rows.length) {
+                    const row = rows[idx];
+                    if (!row || row.join("").trim() === "") break;
+                    clientesTicket.push({
+                        asesor: row[1]?.trim(),
+                        clientesActivos: parseCleanNumber(row[2]),
+                        ticketCeres: parseCleanNumber(row[3]),
+                        ticketDoma: parseCleanNumber(row[4])
+                    });
+                    idx++;
+                }
+            }
+
+            return { periodo, productos, ventasAsesorUsd, ventasDistribuidorUsd, precioPromedioProducto, ventasAsesorSacos, ventasDistribuidorSacos, clientesTicket };
+        }
+
+        // Global UI Toggles
+        function toggleConfig() {
+            const panel = document.getElementById('config-panel');
+            const chevron = document.getElementById('config-chevron');
+            const isHidden = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !isHidden);
+            chevron.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
+
+        function saveAndReloadUrl() {
+            const inputVal = document.getElementById('sheet-url-input').value.trim();
+            if (inputVal) {
+                localStorage.setItem('faparca_sheet_url', inputVal);
+                currentCsvUrl = inputVal;
+                fetchAndReload();
+            }
+        }
+
+        function resetDefaultUrl() {
+            localStorage.removeItem('faparca_sheet_url');
+            currentCsvUrl = DEFAULT_CSV_URL;
+            document.getElementById('sheet-url-input').value = "";
+            fetchAndReload();
+        }
+
+        // Timing auto sync logic
+        function resetSyncTimer() {
+            if (autoSyncTimerId) clearInterval(autoSyncTimerId);
+            if (selectedInterval <= 0) {
+                document.getElementById('countdown-badge').classList.add('hidden');
+                return;
+            }
+            secondsRemaining = selectedInterval;
+            document.getElementById('countdown-badge').classList.remove('hidden');
+            document.getElementById('countdown-timer').textContent = `${secondsRemaining}s`;
+            
+            autoSyncTimerId = setInterval(() => {
+                secondsRemaining--;
+                if (secondsRemaining <= 0) {
+                    fetchAndReload();
+                } else {
+                    document.getElementById('countdown-timer').textContent = `${secondsRemaining}s`;
+                }
+            }, 1000);
+        }
+
+        document.getElementById('sync-interval-select').addEventListener('change', (e) => {
+            selectedInterval = parseInt(e.target.value);
+            resetSyncTimer();
+        });
+
+        // Toggle Loading spinner
+        function setLoading(active) {
+            const l = document.getElementById('loading');
+            const d = document.getElementById('dashboard-content');
+            const icon = document.getElementById('sync-icon');
+            if (active) {
+                l.classList.remove('hidden');
+                d.classList.add('hidden');
+                icon.classList.add('animate-spin');
+            } else {
+                l.classList.add('hidden');
+                d.classList.remove('hidden');
+                icon.classList.remove('animate-spin');
+            }
+        }
+
+        // Primary network fetch controller with built-in sandbox local fallback recovery
+        async function fetchAndReload() {
+            const syncLabel = document.getElementById('sync-status');
+            const statusDot = document.getElementById('status-dot');
+            const fallbackBanner = document.getElementById('fallback-banner');
+            syncLabel.textContent = "Sincronizando...";
+            statusDot.className = "relative inline-flex rounded-full h-2 w-2 bg-amber-500";
+            
+            setLoading(true);
+            try {
+                const response = await fetch(`${currentCsvUrl}&cacheBust=${Date.now()}`);
+                if (!response.ok) throw new Error("Cors / Network fetch error");
+                const text = await response.text();
+                db = parseSalesCsv(text);
+                fallbackBanner.classList.add('hidden');
+                statusDot.className = "relative inline-flex rounded-full h-2 w-2 bg-emerald-500";
+                syncLabel.textContent = `En Línea - ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`;
+            } catch (err) {
+                console.warn("Google Sheet CORS block or offline, falling back to embedded local database...", err);
+                db = parseSalesCsv(FALLBACK_CSV);
+                fallbackBanner.classList.remove('hidden');
+                statusDot.className = "relative inline-flex rounded-full h-2 w-2 bg-amber-500";
+                syncLabel.textContent = "Modo Local Offline";
+            } finally {
+                setLoading(false);
+                document.getElementById('header-period').textContent = `Periodo: ${db.periodo} • Consola Comercial`;
+                initRegionFilters();
+                renderMetrics();
+                renderCharts();
+                renderTable();
+                resetSyncTimer();
+            }
+        }
+
+        // Initialize Geography selector list
+        function initRegionFilters() {
+            const regions = [
+                { id: "Todas", name: "Todas", desc: "Todo el País", icon: "🌍" },
+                { id: "Región Capital", name: "Región Capital", desc: "Gran Caracas", icon: "🏢" },
+                { id: "Región Central", name: "Región Central", desc: "Eje Central", icon: "🌳" },
+                { id: "Región Oriente", name: "Región Oriente", desc: "Eje Oriental", icon: "🌅" },
+                { id: "Región Occidente", name: "Región Occidente", desc: "Eje Occidental", icon: "🏔️" }
+            ];
+
+            const grid = document.getElementById('region-filter-buttons');
+            grid.innerHTML = "";
+
+            regions.forEach(r => {
+                const isSel = selectedRegion === r.id;
+                
+                // Get region specific total value to show directly in selector card
+                let valStr = "";
+                if (r.id === "Todas") {
+                    const sum = db.productos.reduce((s, p) => s + p.totalUsd, 0);
+                    valStr = formatUSD(sum).split(",")[0];
+                } else {
+                    const sum = db.ventasDistribuidorUsd.filter(d => d.region === r.id).reduce((s, d) => s + d.total, 0);
+                    valStr = sum > 0 ? formatUSD(sum).split(",")[0] : "$0";
+                }
+
+                const btn = document.createElement('button');
+                btn.className = `flex flex-col justify-between items-start p-3.5 rounded-xl text-left border cursor-pointer transition-all ${
+                    isSel 
+                        ? 'bg-slate-950 border-slate-950 text-white shadow-md shadow-slate-900/10' 
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200/60 text-slate-700'
+                }`;
+                btn.onclick = () => selectRegionFilter(r.id);
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between w-full mb-2">
+                        <span class="text-xl">${r.icon}</span>
+                        ${isSel ? '<span class="bg-emerald-500 rounded-full p-0.5 text-white"><i data-lucide="check" class="w-3 h-3 stroke-[3]"></i></span>' : ''}
+                    </div>
+                    <div>
+                        <span class="text-[9px] font-bold block uppercase tracking-wider ${isSel ? 'text-slate-300' : 'text-slate-400'}">${r.id === 'Todas' ? 'Nacional' : 'Región'}</span>
+                        <span class="text-xs font-semibold block truncate max-w-full">${r.name.replace("Región ", "")}</span>
+                        <span class="text-[10px] font-mono mt-0.5 block font-bold ${isSel ? 'text-emerald-400' : 'text-emerald-600'}">${valStr}</span>
+                    </div>
+                `;
+                grid.appendChild(btn);
+            });
+            lucide.createIcons();
+        }
+
+        function selectRegionFilter(regionId) {
+            selectedRegion = regionId;
+            document.getElementById('active-region-label').textContent = regionId === 'Todas' ? 'Todo el País (Nacional)' : regionId;
+            initRegionFilters();
+            renderMetrics();
+            renderCharts();
+            renderTable();
+        }
+
+        // Metrics Card Recalculation Engine
+        function renderMetrics() {
+            let totalUsd = 0;
+            let totalSacos = 0;
+            let topProduct = "-";
+            let topProductSales = 0;
+            let activeClients = 0;
+            let averageTicketCeres = 0;
+            let topAdvisor = "-";
+            let topAdvisorSales = 0;
+
+            if (selectedRegion === "Todas") {
+                // National averages
+                totalUsd = db.productos.reduce((s, p) => s + p.totalUsd, 0);
+                totalSacos = db.productos.filter(p => !p.producto.toLowerCase().includes("total") && !p.producto.toLowerCase().includes("molienda")).reduce((s, p) => s + p.cantidad, 0);
+                
+                // Top product
+                const sortedP = [...db.productos].sort((a, b) => b.totalUsd - a.totalUsd);
+                if (sortedP.length > 0) {
+                    topProduct = sortedP[0].producto;
+                    topProductSales = sortedP[0].totalUsd;
+                }
+
+                // Cartera
+                activeClients = db.clientesTicket.reduce((s, c) => s + c.clientesActivos, 0);
+                const avgTicketRaw = db.clientesTicket.reduce((s, c) => s + c.ticketCeres, 0) / (db.clientesTicket.length || 1);
+                averageTicketCeres = isNaN(avgTicketRaw) ? 0 : avgTicketRaw;
+
+                // Advisor
+                const sortedA = [...db.ventasAsesorUsd].sort((a, b) => b.total - a.total);
+                if (sortedA.length > 0) {
+                    topAdvisor = sortedA[0].asesor;
+                    topAdvisorSales = sortedA[0].total;
+                }
+            } else {
+                // Specific region calculations
+                const filteredDistUsd = db.ventasDistribuidorUsd.filter(d => d.region === selectedRegion);
+                const filteredDistSacos = db.ventasDistribuidorSacos.filter(d => d.region === selectedRegion);
+
+                totalUsd = filteredDistUsd.reduce((s, d) => s + d.total, 0);
+                totalSacos = filteredDistSacos.reduce((s, d) => s + d.total, 0);
+
+                // Find top product in region by summing distributor values
+                const sums = { ceres: 0, doma: 0, panadera: 0, tornillo: 0 };
+                filteredDistUsd.forEach(d => {
+                    sums.ceres += d.ceres;
+                    sums.doma += d.doma;
+                    sums.panadera += d.panadera;
+                    sums.tornillo += d.tornillo;
+                });
+                let topKey = "ceres";
+                if (sums.doma > sums[topKey]) topKey = "doma";
+                if (sums.panadera > sums[topKey]) topKey = "panadera";
+                if (sums.tornillo > sums[topKey]) topKey = "tornillo";
+
+                const prodMap = {
+                    ceres: "Harina Enriq Ceres 45Kg",
+                    doma: "Harina Enriq Doma 45Kg",
+                    panadera: "Harina Panadera 22,5 Kg",
+                    tornillo: "Tornillo Gluten Free 250G"
+                };
+                topProduct = prodMap[topKey];
+                topProductSales = sums[topKey];
+
+                // Cartera client allocation estimation
+                activeClients = Math.round(db.clientesTicket.reduce((s, c) => s + c.clientesActivos, 0) / 4); // Estimated by region
+                averageTicketCeres = db.clientesTicket.reduce((s, c) => s + c.ticketCeres, 0) / (db.clientesTicket.length || 1);
+
+                // Top Advisor
+                const sortedA = [...db.ventasAsesorUsd].sort((a, b) => b.total - a.total);
+                if (sortedA.length > 0) {
+                    topAdvisor = sortedA[0].asesor;
+                    topAdvisorSales = sortedA[0].total; // National basis
+                }
+            }
+
+            document.getElementById('kpi-total-usd').textContent = formatUSD(totalUsd);
+            document.getElementById('kpi-total-usd-sub').textContent = `${formatNumber(totalSacos)} sacos vendidos`;
+            document.getElementById('kpi-total-sacos').textContent = `${formatNumber(totalSacos)} Sacos`;
+            document.getElementById('kpi-active-clients').textContent = `${activeClients} Activos`;
+            document.getElementById('kpi-active-clients-sub').textContent = `Ceres: ${averageTicketCeres.toFixed(1)} sacos/ticket`;
+            document.getElementById('kpi-top-product').textContent = topProduct;
+            document.getElementById('kpi-top-product-sub').textContent = `Ventas: ${formatUSD(topProductSales)}`;
+            document.getElementById('kpi-top-advisor').textContent = topAdvisor;
+            document.getElementById('kpi-top-advisor-sub').textContent = `Facturado: ${formatUSD(topAdvisorSales)}`;
+        }
+
+        // Charts Unit & Type State Toggles
+        function setChartUnit(unit) {
+            selectedUnit = unit;
+            const bUSD = document.getElementById('chart-btn-usd');
+            const bSacos = document.getElementById('chart-btn-sacos');
+            if (unit === 'usd') {
+                bUSD.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white text-slate-900 shadow-xs";
+                bSacos.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-500 hover:text-slate-900";
+            } else {
+                bSacos.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white text-slate-900 shadow-xs";
+                bUSD.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-500 hover:text-slate-900";
+            }
+            renderCharts();
+        }
+
+        // Multi-Widget Interactive Chart.js Rendering Engine
+        function renderCharts() {
+            // 1. MAIN CHART RENDER
+            const mainCtx = document.getElementById('mainCommercialChart').getContext('2d');
+            if (mainChartInstance) mainChartInstance.destroy();
+
+            let mainLabels = [];
+            let datasets = [];
+
+            if (selectedChartType === "advisor") {
+                const source = selectedUnit === "usd" ? db.ventasAsesorUsd : db.ventasAsesorSacos;
+                mainLabels = source.map(item => item.asesor);
+                datasets = [
+                    { label: "Ceres", data: source.map(i => i.ceres), backgroundColor: PRODUCT_COLORS.ceres, borderRadius: 3 },
+                    { label: "Doma", data: source.map(i => i.doma), backgroundColor: PRODUCT_COLORS.doma, borderRadius: 3 },
+                    { label: "Panadera", data: source.map(i => i.panadera), backgroundColor: PRODUCT_COLORS.panadera, borderRadius: 3 },
+                    { label: "Tornillo", data: source.map(i => i.tornillo), backgroundColor: PRODUCT_COLORS.tornillo, borderRadius: 3 }
+                ];
+            } else if (selectedChartType === "distributor") {
+                let source = selectedUnit === "usd" ? db.ventasDistribuidorUsd : db.ventasDistribuidorSacos;
+                if (selectedRegion !== "Todas") {
+                    source = source.filter(d => d.region === selectedRegion);
+                }
+                mainLabels = source.map(item => item.distribuidor);
+                datasets = [
+                    { label: "Ceres", data: source.map(i => i.ceres), backgroundColor: PRODUCT_COLORS.ceres, borderRadius: 3 },
+                    { label: "Doma", data: source.map(i => i.doma), backgroundColor: PRODUCT_COLORS.doma, borderRadius: 3 },
+                    { label: "Panadera", data: source.map(i => i.panadera), backgroundColor: PRODUCT_COLORS.panadera, borderRadius: 3 },
+                    { label: "Tornillo", data: source.map(i => i.tornillo), backgroundColor: PRODUCT_COLORS.tornillo, borderRadius: 3 }
+                ];
+            } else if (selectedChartType === "products") {
+                let source = db.productos.map(p => ({
+                    name: p.producto,
+                    val: selectedUnit === "usd" ? p.totalUsd : p.cantidad,
+                    col: getProductColor(p.producto)
+                })).sort((a, b) => b.val - a.val);
+
+                // Region adjustment
+                if (selectedRegion !== "Todas") {
+                    const filteredDist = (selectedUnit === "usd" ? db.ventasDistribuidorUsd : db.ventasDistribuidorSacos).filter(d => d.region === selectedRegion);
+                    const sums = { ceres: 0, doma: 0, panadera: 0, tornillo: 0 };
+                    filteredDist.forEach(d => {
+                        sums.ceres += d.ceres; sums.doma += d.doma; sums.panadera += d.panadera; sums.tornillo += d.tornillo;
+                    });
+                    source = [
+                        { name: "Harina Enriq Ceres 45Kg", val: sums.ceres, col: PRODUCT_COLORS.ceres },
+                        { name: "Harina Enriq Doma 45Kg", val: sums.doma, col: PRODUCT_COLORS.doma },
+                        { name: "Harina Panadera 22,5 Kg", val: sums.panadera, col: PRODUCT_COLORS.panadera },
+                        { name: "Tornillo Gluten Free 250G", val: sums.tornillo, col: PRODUCT_COLORS.tornillo }
+                    ].sort((a,b) => b.val - a.val);
+                }
+
+                mainLabels = source.map(i => i.name.length > 20 ? i.name.substring(0,20) + "..." : i.name);
+                datasets = [{
+                    label: selectedUnit === "usd" ? "Monto USD" : "Sacos",
+                    data: source.map(i => i.val),
+                    backgroundColor: source.map(i => i.col),
+                    borderRadius: 5,
+                    borderWidth: 0
+                }];
+            }
+
+            mainChartInstance = new Chart(mainCtx, {
+                type: 'bar',
+                data: { labels: mainLabels, datasets: datasets },
+                options: {
+                    indexAxis: selectedChartType === 'products' ? 'y' : 'x',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: selectedChartType !== 'products', position: 'bottom', labels: { boxWidth: 10, font: { size: 10, weight: '600' } } },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const val = ctx.raw || 0;
+                                    return ` ${ctx.dataset.label}: ` + (selectedUnit === 'usd' ? formatUSD(val) : `${formatNumber(val)} sacos`);
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 10, weight: '600' } }, stacked: selectedChartType !== 'products' },
+                        y: { grid: { color: "#f8fafc" }, ticks: { font: { size: 10 }, callback: (v) => selectedUnit === 'usd' ? `$${v >= 1000 ? v/1000 + 'k' : v}` : v }, stacked: selectedChartType !== 'products' }
+                    }
+                }
+            });
+
+            // 2. DOUGHNUT SHARE CHART RENDER
+            const doughnutCtx = document.getElementById('doughnutShareChart').getContext('2d');
+            if (doughnutChartInstance) doughnutChartInstance.destroy();
+
+            let doughnutSource = db.productos.map(p => ({
+                name: p.producto,
+                val: selectedUnit === 'usd' ? p.totalUsd : p.cantidad,
+                color: getProductColor(p.producto)
+            }));
+
+            if (selectedRegion !== "Todas") {
+                const filteredDist = (selectedUnit === 'usd' ? db.ventasDistribuidorUsd : db.ventasDistribuidorSacos).filter(d => d.region === selectedRegion);
+                const sums = { ceres: 0, doma: 0, panadera: 0, tornillo: 0 };
+                filteredDist.forEach(d => {
+                    sums.ceres += d.ceres; sums.doma += d.doma; sums.panadera += d.panadera; sums.tornillo += d.tornillo;
+                });
+                doughnutSource = [
+                    { name: "Harina Enriq Ceres 45Kg", val: sums.ceres, color: PRODUCT_COLORS.ceres },
+                    { name: "Harina Enriq Doma 45Kg", val: sums.doma, color: PRODUCT_COLORS.doma },
+                    { name: "Harina Panadera 22,5 Kg", val: sums.panadera, color: PRODUCT_COLORS.panadera },
+                    { name: "Tornillo Gluten Free 250G", val: sums.tornillo, color: PRODUCT_COLORS.tornillo }
+                ];
+            }
+
+            const activeDoughnut = doughnutSource.filter(i => i.val > 0).sort((a,b) => b.val - a.val);
+            const totalSum = activeDoughnut.reduce((s, i) => s + i.val, 0);
+
+            // Update Doughnut center readout
+            document.getElementById('doughnut-center-unit').textContent = selectedUnit === 'usd' ? "Total USD" : "Total Sacos";
+            document.getElementById('doughnut-center-value').textContent = selectedUnit === 'usd' ? formatUSD(totalSum).split(",")[0] : formatNumber(totalSum);
+
+            doughnutChartInstance = new Chart(doughnutCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: activeDoughnut.map(i => i.name),
+                    datasets: [{
+                        data: activeDoughnut.map(i => i.val),
+                        backgroundColor: activeDoughnut.map(i => i.color),
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '72%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const val = ctx.raw || 0;
+                                    const pct = totalSum > 0 ? (val / totalSum) * 100 : 0;
+                                    return ` ${ctx.label}: ${selectedUnit === 'usd' ? formatUSD(val) : formatNumber(val)} (${pct.toFixed(1)}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Rebuild custom Legend Block
+            const legendContainer = document.getElementById('doughnut-legend-container');
+            legendContainer.innerHTML = "";
+            activeDoughnut.slice(0, 4).forEach(item => {
+                const pct = totalSum > 0 ? (item.val / totalSum) * 100 : 0;
+                const legendRow = document.createElement('div');
+                legendRow.className = "flex items-center justify-between text-[11px]";
+                legendRow.innerHTML = `
+                    <div class="flex items-center gap-1.5 truncate max-w-[65%]">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${item.color}"></span>
+                        <span class="text-slate-600 truncate font-semibold">${item.name}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 font-mono">
+                        <span class="font-extrabold text-slate-800">${pct.toFixed(1)}%</span>
+                        <span class="text-slate-400">(${selectedUnit === 'usd' ? `$${Math.round(item.val/1000)}k` : Math.round(item.val)})</span>
+                    </div>
+                `;
+                legendContainer.appendChild(legendRow);
+            });
+        }
+
+        function setChartType(type) {
+            selectedChartType = type;
+            const tabs = ['advisor', 'distributor', 'products'];
+            tabs.forEach(t => {
+                const el = document.getElementById(`chart-tab-${t}`);
+                const ind = document.getElementById(`chart-indicator-${t}`);
+                if (t === type) {
+                    el.className = "pb-3.5 text-xs font-bold relative cursor-pointer text-mustard-600";
+                    ind.className = "absolute bottom-0 left-0 right-0 h-[2px] bg-mustard-600 rounded-full";
+                } else {
+                    el.className = "pb-3.5 text-xs font-bold relative cursor-pointer text-slate-400 hover:text-slate-600";
+                    ind.className = "absolute bottom-0 left-0 right-0 h-[2px] bg-transparent rounded-full";
+                }
+            });
+            renderCharts();
+        }
+
+        // Table tab switching and search controllers
+        function setTableTab(tabId) {
+            tableActiveTab = tabId;
+            const tabs = ['products', 'advisors', 'distributors', 'clients', 'prices'];
+            tabs.forEach(t => {
+                const el = document.getElementById(`table-tab-${t}`);
+                if (t === tabId) {
+                    el.className = "flex items-center gap-1.5 px-4 pb-3 text-xs font-bold border-b-2 transition-all shrink-0 cursor-pointer border-mustard-600 text-mustard-600";
+                } else {
+                    el.className = "flex items-center gap-1.5 px-4 pb-3 text-xs font-bold border-b-2 transition-all shrink-0 cursor-pointer border-transparent text-slate-400 hover:text-slate-600";
+                }
+            });
+            tableSortCol = null;
+            tableCurrentPage = 1;
+            renderTable();
+        }
+
+        function handleTableSearch(query) {
+            tableSearchQuery = query.toLowerCase().trim();
+            tableCurrentPage = 1;
+            renderTable();
+        }
+
+        function handleTableSort(colIndex) {
+            if (tableSortCol === colIndex) {
+                tableSortDesc = !tableSortDesc;
+            } else {
+                tableSortCol = colIndex;
+                tableSortDesc = false;
+            }
+            renderTable();
+        }
+
+        function prevTablePage() {
+            if (tableCurrentPage > 1) {
+                tableCurrentPage--;
+                renderTable();
+            }
+        }
+
+        function nextTablePage() {
+            tableCurrentPage++;
+            renderTable();
+        }
+
+        function setTablePage(page) {
+            tableCurrentPage = page;
+            renderTable();
+        }
+
+        // Custom High-Performance JS Table Component (instant search, multi-sort, totals, pagination)
+        function renderTable() {
+            const thead = document.getElementById('report-table-thead');
+            const tbody = document.getElementById('report-table-tbody');
+            const tfoot = document.getElementById('report-table-tfoot');
+            
+            thead.innerHTML = "";
+            tbody.innerHTML = "";
+            tfoot.innerHTML = "";
+
+            let headers = [];
+            let rows = [];
+
+            // 1. Setup specific table contents based on Active tab
+            if (tableActiveTab === "products") {
+                headers = ["Producto", "Volumen (Sacos)", "Facturado (USD)", "% Participación"];
+                rows = db.productos.map(p => [
+                    p.producto,
+                    p.cantidad,
+                    p.totalUsd,
+                    p.porcentaje * 100
+                ]);
+            } else if (tableActiveTab === "advisors") {
+                headers = ["Asesor", "Ceres (USD)", "Doma (USD)", "Panadera (USD)", "Tornillo (USD)", "Total USD"];
+                rows = db.ventasAsesorUsd.map(a => [
+                    a.asesor,
+                    a.ceres,
+                    a.doma,
+                    a.panadera,
+                    a.tornillo,
+                    a.total
+                ]);
+            } else if (tableActiveTab === "distributors") {
+                headers = ["Distribuidor", "Región", "Ceres (USD)", "Doma (USD)", "Panadera (USD)", "Tornillo (USD)", "Total USD"];
+                let source = db.ventasDistribuidorUsd;
+                if (selectedRegion !== "Todas") {
+                    source = source.filter(d => d.region === selectedRegion);
+                }
+                rows = source.map(d => [
+                    d.distribuidor,
+                    d.region,
+                    d.ceres,
+                    d.doma,
+                    d.panadera,
+                    d.tornillo,
+                    d.total
+                ]);
+            } else if (tableActiveTab === "clients") {
+                headers = ["Asesor", "Clientes Activos", "Ticket Ceres (Sacos)", "Ticket Doma (Sacos)"];
+                rows = db.clientesTicket.map(c => [
+                    c.asesor,
+                    c.clientesActivos,
+                    c.ticketCeres,
+                    c.ticketDoma
+                ]);
+            } else if (tableActiveTab === "prices") {
+                headers = ["Asesor", "Precio Ceres ($)", "Precio Doma ($)", "Precio Panadera ($)", "Precio Tornillo ($)"];
+                rows = db.precioPromedioProducto.map(p => [
+                    p.asesor,
+                    p.ceres,
+                    p.doma,
+                    p.panadera,
+                    p.tornillo
+                ]);
+            }
+
+            // 2. Render Headers with Sort Arrows
+            const trHead = document.createElement('tr');
+            headers.forEach((h, idx) => {
+                const th = document.createElement('th');
+                th.className = "px-5 py-3 cursor-pointer hover:bg-slate-100 select-none transition-colors border-b border-slate-200 text-slate-600";
+                th.onclick = () => handleTableSort(idx);
+                
+                let arrow = '<i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 opacity-40"></i>';
+                if (tableSortCol === idx) {
+                    arrow = tableSortDesc 
+                        ? '<i data-lucide="chevron-down" class="w-3.5 h-3.5 text-mustard-600 stroke-[3]"></i>' 
+                        : '<i data-lucide="chevron-up" class="w-3.5 h-3.5 text-mustard-600 stroke-[3]"></i>';
+                }
+                
+                th.innerHTML = `
+                    <div class="flex items-center gap-1.5 justify-between">
+                        <span>${h}</span>
+                        <span class="shrink-0">${arrow}</span>
+                    </div>
+                `;
+                trHead.appendChild(th);
+            });
+            thead.appendChild(trHead);
+
+            // 3. Search filter
+            let filteredRows = rows;
+            if (tableSearchQuery) {
+                filteredRows = rows.filter(row => 
+                    row.some(cell => String(cell).toLowerCase().includes(tableSearchQuery))
+                );
+            }
+
+            // 4. Sort rows
+            if (tableSortCol !== null) {
+                filteredRows.sort((a, b) => {
+                    let valA = a[tableSortCol];
+                    let valB = b[tableSortCol];
+                    if (typeof valA === 'string') {
+                        return tableSortDesc 
+                            ? valB.localeCompare(valA) 
+                            : valA.localeCompare(valB);
+                    } else {
+                        return tableSortDesc ? valB - valA : valA - valB;
+                    }
+                });
+            }
+
+            // 5. Calculate and render Grand Totals row
+            const totalRecordCount = filteredRows.length;
+            const totalPages = Math.ceil(totalRecordCount / tablePageSize) || 1;
+            if (tableCurrentPage > totalPages) tableCurrentPage = totalPages;
+
+            const startIdx = (tableCurrentPage - 1) * tablePageSize;
+            const paginatedRows = filteredRows.slice(startIdx, startIdx + tablePageSize);
+
+            if (paginatedRows.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colSpan="${headers.length}" class="px-5 py-10 text-center text-slate-400 font-medium font-sans">
+                            Ningún registro coincide con los filtros de búsqueda aplicados.
+                        </td>
+                    </tr>
+                `;
+            } else {
+                paginatedRows.forEach(row => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-50/50 transition-colors";
+                    
+                    row.forEach((cell, cellIdx) => {
+                        const td = document.createElement('td');
+                        td.className = "px-5 py-3 border-b border-slate-100 font-medium";
+                        
+                        // Apply format alignments & currencies based on types
+                        if (typeof cell === 'number') {
+                            td.className += " font-mono text-right";
+                            if (tableActiveTab === "products" && cellIdx === 3) {
+                                td.textContent = `${cell.toFixed(2)}%`;
+                                td.className += " font-extrabold text-indigo-600 bg-indigo-50/15";
+                            } else if (tableActiveTab === "products" && cellIdx === 1) {
+                                td.textContent = formatNumber(cell);
+                            } else if (tableActiveTab === "clients" && cellIdx === 1) {
+                                td.textContent = cell;
+                                td.className += " text-slate-900 font-bold bg-slate-50";
+                            } else if (tableActiveTab === "clients" && (cellIdx === 2 || cellIdx === 3)) {
+                                td.textContent = cell > 0 ? formatNumber(cell) : "-";
+                            } else if (tableActiveTab === "prices") {
+                                td.textContent = cell > 0 ? formatUSD(cell) : "-";
+                            } else {
+                                td.textContent = formatUSD(cell);
+                            }
+                        } else {
+                            td.textContent = cell;
+                            td.className += " text-slate-950 font-semibold";
+                        }
+                        tr.appendChild(td);
+                    });
+                    tbody.appendChild(tr);
+                });
+            }
+
+            // Render totals row if not searching
+            if (totalRecordCount > 0 && !tableSearchQuery) {
+                const trFoot = document.createElement('tr');
+                trFoot.className = "bg-slate-50 font-extrabold text-slate-900 border-t border-slate-200";
+
+                headers.forEach((h, idx) => {
+                    const td = document.createElement('td');
+                    td.className = "px-5 py-3 border-b border-slate-200 font-extrabold";
+                    
+                    if (idx === 0) {
+                        td.textContent = "Suma Total General";
+                    } else {
+                        // Sum column
+                        const colVals = filteredRows.map(r => r[idx]);
+                        const isNum = colVals.every(v => typeof v === 'number');
+                        if (isNum) {
+                            td.className += " font-mono text-right";
+                            const sum = colVals.reduce((s, v) => s + v, 0);
+                            
+                            if (tableActiveTab === "products" && idx === 3) {
+                                td.textContent = `${sum.toFixed(0)}%`;
+                                td.className += " text-indigo-600";
+                            } else if (tableActiveTab === "products" && idx === 1) {
+                                td.textContent = formatNumber(sum);
+                            } else if (tableActiveTab === "clients" && idx === 1) {
+                                td.textContent = sum;
+                            } else if (tableActiveTab === "clients" && (idx === 2 || idx === 3)) {
+                                const avg = sum / (filteredRows.length || 1);
+                                td.textContent = formatNumber(avg);
+                            } else if (tableActiveTab === "prices") {
+                                const avg = sum / (filteredRows.length || 1);
+                                td.textContent = formatUSD(avg);
+                            } else {
+                                td.textContent = formatUSD(sum);
+                                if (idx === headers.length - 1) td.className += " text-emerald-600";
+                            }
+                        } else {
+                            td.textContent = "";
+                        }
+                    }
+                    trFoot.appendChild(td);
+                });
+                tfoot.appendChild(trFoot);
+            }
+
+            // 6. Build Pagination Controls
+            const startDisplay = totalRecordCount > 0 ? startIdx + 1 : 0;
+            const endDisplay = Math.min(startIdx + tablePageSize, totalRecordCount);
+            document.getElementById('table-records-summary').textContent = `Mostrando de ${startDisplay} a ${endDisplay} de ${totalRecordCount} registros`;
+
+            document.getElementById('btn-table-prev').disabled = tableCurrentPage === 1;
+            document.getElementById('btn-table-next').disabled = tableCurrentPage === totalPages;
+
+            const pageContainer = document.getElementById('table-page-indicators');
+            pageContainer.innerHTML = "";
+            for (let i = 1; i <= totalPages; i++) {
+                if (i === 1 || i === totalPages || (i >= tableCurrentPage - 1 && i <= tableCurrentPage + 1)) {
+                    const pageBtn = document.createElement('button');
+                    pageBtn.className = `px-2.5 py-1 text-xs font-bold rounded-md border ${
+                        i === tableCurrentPage 
+                            ? 'bg-mustard-600 border-mustard-600 text-white' 
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    } cursor-pointer`;
+                    pageBtn.textContent = i;
+                    pageBtn.onclick = () => setTablePage(i);
+                    pageContainer.appendChild(pageBtn);
+                } else if (i === 2 || i === totalPages - 1) {
+                    const dots = document.createElement('span');
+                    dots.className = "text-slate-400 text-xs font-bold px-1";
+                    dots.textContent = "...";
+                    pageContainer.appendChild(dots);
+                }
+            }
+            
+            lucide.createIcons();
+        }
+
+        // CSV Downloader exporter
+        function exportTableToCsv() {
+            let headers = [];
+            let rows = [];
+
+            if (tableActiveTab === "products") {
+                headers = ["Producto", "Volumen (Sacos)", "Facturado (USD)", "Participación"];
+                rows = db.productos.map(p => [p.producto, p.cantidad, p.totalUsd, `${(p.porcentaje * 100).toFixed(2)}%`]);
+            } else if (tableActiveTab === "advisors") {
+                headers = ["Asesor", "Ceres (USD)", "Doma (USD)", "Panadera (USD)", "Tornillo (USD)", "Total USD"];
+                rows = db.ventasAsesorUsd.map(a => [a.asesor, a.ceres, a.doma, a.panadera, a.tornillo, a.total]);
+            } else if (tableActiveTab === "distributors") {
+                headers = ["Distribuidor", "Región", "Ceres (USD)", "Doma (USD)", "Panadera (USD)", "Tornillo (USD)", "Total USD"];
+                let s = db.ventasDistribuidorUsd;
+                if (selectedRegion !== "Todas") s = s.filter(d => d.region === selectedRegion);
+                rows = s.map(d => [d.distribuidor, d.region, d.ceres, d.doma, d.panadera, d.tornillo, d.total]);
+            } else if (tableActiveTab === "clients") {
+                headers = ["Asesor", "Clientes Activos", "Ticket Ceres (Sacos)", "Ticket Doma (Sacos)"];
+                rows = db.clientesTicket.map(c => [c.asesor, c.clientesActivos, c.ticketCeres, c.ticketDoma]);
+            } else if (tableActiveTab === "prices") {
+                headers = ["Asesor", "Precio Ceres ($)", "Precio Doma ($)", "Precio Panadera ($)", "Precio Tornillo ($)"];
+                rows = db.precioPromedioProducto.map(p => [p.asesor, p.ceres, p.doma, p.panadera, p.tornillo]);
+            }
+
+            const csvContent = [
+                headers.join(","),
+                ...rows.map(row => row.map(v => {
+                    const str = String(v).replace(/"/g, '""');
+                    return str.includes(",") ? `"${str}"` : str;
+                }).join(","))
+            ].join("\n");
+
+            const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `reporte_faparca_${tableActiveTab}_junio_2026.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // Initialize App on DOM ready
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('sheet-url-input').value = currentCsvUrl === DEFAULT_CSV_URL ? "" : currentCsvUrl;
+            fetchAndReload();
+        });
+    </script>
+</body>
+</html>
